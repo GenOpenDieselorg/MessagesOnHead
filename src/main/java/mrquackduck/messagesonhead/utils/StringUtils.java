@@ -4,45 +4,77 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class StringUtils {
+    /**
+     * Linia tekstu jako zakres [start, end) w tekście źródłowym oraz informacja,
+     * czy na jej końcu należy dopisać "..." (osiągnięty limit znaków).
+     */
+    public record LineRange(int start, int end, boolean ellipsis) {
+        public String apply(String text) {
+            return text.substring(start, end) + (ellipsis ? "..." : "");
+        }
+    }
+
     public static List<String> splitTextIntoLines(String text, int charsPerLine, int symbolsLimit) {
         List<String> lines = new ArrayList<>();
-        String remaining = text;
+        for (LineRange range : splitTextIntoLineRanges(text, charsPerLine, symbolsLimit)) {
+            lines.add(range.apply(text));
+        }
+        return lines;
+    }
+
+    public static List<LineRange> splitTextIntoLineRanges(String text, int charsPerLine, int symbolsLimit) {
+        List<LineRange> lines = new ArrayList<>();
+        if (charsPerLine <= 0) charsPerLine = Integer.MAX_VALUE;
+
+        int start = 0;
+        int end = text.length();
         int totalChars = 0;
 
-        while (!remaining.isEmpty()) {
+        while (start < end) {
+            int remainingLength = end - start;
+
             // Check if we'll exceed the symbols limit with the next line
-            if (symbolsLimit != -1 && totalChars + Math.min(remaining.length(), charsPerLine) > symbolsLimit) {
+            if (symbolsLimit != -1 && totalChars + Math.min(remainingLength, charsPerLine) > symbolsLimit) {
                 // Calculate how many characters we can still add
                 int remainingSpace = symbolsLimit - totalChars;
                 if (remainingSpace >= 3) {
                     // Add the last line with "..."
-                    lines.add(remaining.substring(0, remainingSpace - 3) + "...");
-                } else {
+                    lines.add(new LineRange(start, start + remainingSpace - 3, true));
+                } else if (!lines.isEmpty()) {
                     // Replace last few characters of the last line with "..."
-                    String lastLine = lines.get(lines.size() - 1);
-                    lines.set(lines.size() - 1, lastLine.substring(0, lastLine.length() - 3) + "...");
+                    LineRange last = lines.get(lines.size() - 1);
+                    int newEnd = Math.max(last.start(), last.end() - 3);
+                    lines.set(lines.size() - 1, new LineRange(last.start(), newEnd, true));
                 }
                 break;
             }
 
-            if (remaining.length() <= charsPerLine) {
-                lines.add(remaining);
+            if (remainingLength <= charsPerLine) {
+                lines.add(new LineRange(start, end, false));
                 break;
             }
 
-            int lastSpaceIndex = remaining.substring(0, charsPerLine).lastIndexOf(' ');
+            int lastSpaceIndex = text.lastIndexOf(' ', start + charsPerLine - 1);
+            if (lastSpaceIndex < start) lastSpaceIndex = -1;
+            else lastSpaceIndex -= start;
 
+            int next;
             if (lastSpaceIndex == -1) {
                 // No spaces found, force split at CHARS_PER_LINE
-                lines.add(remaining.substring(0, charsPerLine));
+                lines.add(new LineRange(start, start + charsPerLine, false));
                 totalChars += charsPerLine;
-                remaining = remaining.substring(charsPerLine).trim();
+                next = start + charsPerLine;
             } else {
                 // Split at last space
-                lines.add(remaining.substring(0, lastSpaceIndex));
+                lines.add(new LineRange(start, start + lastSpaceIndex, false));
                 totalChars += lastSpaceIndex;
-                remaining = remaining.substring(lastSpaceIndex + 1).trim();
+                next = start + lastSpaceIndex + 1;
             }
+
+            // Odpowiednik trim() na pozostałym tekście
+            while (next < end && Character.isWhitespace(text.charAt(next))) next++;
+            while (end > next && Character.isWhitespace(text.charAt(end - 1))) end--;
+            start = next;
         }
 
         return lines;

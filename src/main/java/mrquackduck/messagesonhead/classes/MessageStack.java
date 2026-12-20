@@ -5,12 +5,14 @@ import mrquackduck.messagesonhead.configuration.Configuration;
 import mrquackduck.messagesonhead.configuration.Permissions;
 import mrquackduck.messagesonhead.utils.ColorUtils;
 import mrquackduck.messagesonhead.utils.EntityUtils;
+import mrquackduck.messagesonhead.utils.LegacyText;
+import mrquackduck.messagesonhead.utils.StringUtils;
 import mrquackduck.messagesonhead.MessagesOnHeadPlugin;
 import mrquackduck.messagesonhead.services.MessageStackRepository;
 import mrquackduck.messagesonhead.services.ToggleManager;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.TextComponent;
 import net.kyori.adventure.text.format.TextColor;
-import net.kyori.adventure.text.serializer.legacy.LegacyComponentSerializer;
 import mrquackduck.messagesonhead.utils.Scheduler;
 import org.bukkit.*;
 import org.bukkit.entity.*;
@@ -96,12 +98,19 @@ public class MessageStack {
         }
     }
 
-    public void pushMessage(String text) {
-        pushMessage(text, false);
+    /**
+     * @param rawText wiadomość, może zawierać kody kolorów ({@code &a}, {@code &#RRGGBB}).
+     *                Kody są renderowane, jeśli gracz ma uprawnienie {@link Permissions#COLORS},
+     *                w przeciwnym razie są w całości usuwane.
+     */
+    public void pushMessage(String rawText) {
+        pushMessage(rawText, false, player.hasPermission(Permissions.COLORS));
     }
 
-    public void pushMessage(String text, boolean bypassPlayerChecks) {
-        if (text.isEmpty()) return;
+    public void pushMessage(String rawText, boolean bypassPlayerChecks, boolean allowColors) {
+        final LegacyText message = LegacyText.parse(rawText);
+        final String text = message.plain();
+        if (text.isBlank()) return;
 
         // Uruchom całą logikę na wątku regionu właściwego dla gracza
         // (Paper: wątek główny, Folia: region gracza), aby uniknąć błędów wątkowych.
@@ -120,7 +129,7 @@ public class MessageStack {
                 var secondsToExist = calculateTimeForMessageToExist(text);
                 var minSymbolsForTimer = config.minSymbolsForTimer();
 
-                List<String> lines = mrquackduck.messagesonhead.utils.StringUtils.splitTextIntoLines(text, config.symbolsPerLine(), config.symbolsLimit());
+                List<StringUtils.LineRange> lines = StringUtils.splitTextIntoLineRanges(text, config.symbolsPerLine(), config.symbolsLimit());
                 Collections.reverse(lines); // Reverse the stack from bottom to top
 
                 Entity currentEntityToSitOn = getEntityToSitOn();
@@ -130,7 +139,7 @@ public class MessageStack {
                 Set<Player> toggledOffPlayers = getToggledOffPlayers();
 
                 for (int i = 0; i < lines.size(); i++) {
-                    String line = lines.get(i);
+                    StringUtils.LineRange line = lines.get(i);
                     boolean isLastLine = (i == 0); // Since lines are reversed, first index points on the last line
                     boolean needToShowTimer = isLastLine && text.length() >= minSymbolsForTimer;
 
@@ -140,7 +149,7 @@ public class MessageStack {
                     }
 
                     final var middleEntity = spawnMiddleEntity(middleEntityHeight);
-                    final var textDisplay = spawnTextDisplay(player.getLocation(), line, secondsToExist, needToShowTimer);
+                    final var textDisplay = spawnTextDisplay(player.getLocation(), message, line, allowColors, secondsToExist, needToShowTimer);
                     middleEntity.addPassenger(textDisplay);
                     currentEntityToSitOn.addPassenger(middleEntity);
 
@@ -219,7 +228,7 @@ public class MessageStack {
         player.addPassenger(nextEntity);
     }
 
-    private TextDisplay spawnTextDisplay(Location location, String text, double secondsToExist, boolean showTimer) {
+    private TextDisplay spawnTextDisplay(Location location, LegacyText message, StringUtils.LineRange line, boolean allowColors, double secondsToExist, boolean showTimer) {
         if (showTimer && !config.isTimerEnabled()) showTimer = false;
         location.setY(location.y() + 50); // Setting higher Y coordinate to prevent the message appearing from bottom
 
@@ -233,16 +242,7 @@ public class MessageStack {
         textDisplay.setLineWidth(Integer.MAX_VALUE);
         textDisplay.addScoreboardTag(customEntityTag);
 
-        var textToBeDisplayed = Component.text(text).color(TextColor.fromHexString(config.textColor()));
-        if (config.isPlaceholderApiIntegrationEnabled()) {
-            text = config.lineFormat()
-                    .replace("[defaultColor]", config.textColor())
-                    .replace("[colorPlaceholder]", config.colorPlaceholder())
-                    .replace("[message]", text);
-
-            text = applyColorPlaceholders(text);
-            textToBeDisplayed = LegacyComponentSerializer.legacyAmpersand().deserialize(text);
-        }
+        TextComponent textToBeDisplayed = buildLineComponent(message, line, allowColors);
 
         if (showTimer) {
             // Rejestracja w globalnym timerze zamiast tworzenia osobnego taska
@@ -252,6 +252,29 @@ public class MessageStack {
         }
 
         return textDisplay;
+    }
+
+    private TextComponent buildLineComponent(LegacyText message, StringUtils.LineRange line, boolean allowColors) {
+        String suffix = line.ellipsis() ? "..." : "";
+
+        if (config.isPlaceholderApiIntegrationEnabled()) {
+            String lineText = allowColors
+                    ? message.rawSlice(line.start(), line.end()) + suffix
+                    : line.apply(message.plain()).replace("&", "");
+
+            String text = config.lineFormat()
+                    .replace("[defaultColor]", config.textColor())
+                    .replace("[colorPlaceholder]", config.colorPlaceholder());
+            text = applyColorPlaceholders(text).replace("[message]", lineText);
+            return LegacyText.SERIALIZER.deserialize(text);
+        }
+
+        Component content = allowColors
+                ? message.toComponent(line.start(), line.end(), suffix)
+                : Component.text(line.apply(message.plain()));
+
+        // Kolor domyślny na komponencie nadrzędnym - kody z wiadomości go nadpisują
+        return Component.text("", TextColor.fromHexString(config.textColor())).append(content);
     }
 
     private String applyColorPlaceholders(String text) {

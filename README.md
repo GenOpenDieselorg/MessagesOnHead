@@ -34,6 +34,7 @@ The plugin's functionality is based on the [Text Display](https://minecraft.wiki
 
 - `messagesonhead.show` _(**true** by default)_  — Whether messages will appear above player's head.
 - `messagesonhead.toggle` _(**true** by default)_  — Whether players can use the `/moh toggle` command.
+- `messagesonhead.colors` _(for **operators** by default)_ — Whether color codes in player's messages (`&a`, `&l`, `&#RRGGBB`) are rendered above their head. Without it, the codes are stripped.
 - `messagesonhead.admin` _(for **operators** by default)_ — Allows to use the `/moh` command.
 
 ### 💻 Commands

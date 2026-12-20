@@ -2,7 +2,6 @@ package mrquackduck.messagesonhead.listeners;
 
 import io.papermc.paper.event.player.AsyncChatEvent;
 import mrquackduck.messagesonhead.services.MessageStackRepository;
-import mrquackduck.messagesonhead.utils.ColorUtils;
 import net.kyori.adventure.text.serializer.plain.PlainTextComponentSerializer;
 import org.bukkit.entity.*;
 import org.bukkit.event.EventHandler;
@@ -23,7 +22,6 @@ public class SendMessageListener implements Listener {
         var messageStack = messageStackRepository.getMessageStack(player);
 
         var plainMessage = PlainTextComponentSerializer.plainText().serialize(event.message());
-        var sanitizedMessage = ColorUtils.removeColorCodes(plainMessage);
-        messageStack.pushMessage(sanitizedMessage);
+        messageStack.pushMessage(plainMessage);
     }
 }

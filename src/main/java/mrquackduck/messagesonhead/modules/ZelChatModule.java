@@ -6,7 +6,6 @@ import it.pino.zelchat.api.module.ChatModule;
 import it.pino.zelchat.api.module.annotation.ChatModuleSettings;
 import it.pino.zelchat.api.module.priority.ModulePriority;
 import mrquackduck.messagesonhead.services.MessageStackRepository;
-import mrquackduck.messagesonhead.utils.ColorUtils;
 import org.bukkit.entity.Player;
 import org.jetbrains.annotations.NotNull;
 
@@ -33,8 +32,7 @@ public class ZelChatModule implements ChatModule {
         Player player = chatMessage.getBukkitPlayer();
 
         var messageStack = messageStackRepository.getMessageStack(player);
-        var plainMessage = chatMessage.getRawMessage();
-        var sanitizedMessage = ColorUtils.removeColorCodes(plainMessage);
-        messageStack.pushMessage(sanitizedMessage);
+        // Surowa wiadomość z kodami kolorów - MessageStack sam je wyrenderuje albo usunie
+        messageStack.pushMessage(chatMessage.getRawMessage());
     }
 }

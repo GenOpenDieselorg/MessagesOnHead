@@ -18,6 +18,9 @@ permissions:
   messagesonhead.toggle:
     description: Whether players can toggle on/off seeing messages above other players' heads
     default: true
+  messagesonhead.colors:
+    description: Whether color codes (e.g. &a, &#RRGGBB) in player's messages are rendered above their head (otherwise they are stripped)
+    default: op
   messagesonhead.admin:
     description: Allows to use staff commands of the plugin
     default: op
