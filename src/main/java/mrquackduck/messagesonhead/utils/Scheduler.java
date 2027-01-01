@@ -1,6 +1,7 @@
 package mrquackduck.messagesonhead.utils;
 
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
+import org.bukkit.Bukkit;
 import org.bukkit.entity.Entity;
 import org.bukkit.plugin.Plugin;
 
@@ -42,9 +43,20 @@ public final class Scheduler {
         entity.getScheduler().run(plugin, scheduled -> task.run(), null);
     }
 
-    /** Uruchamia zadanie po {@code delayTicks} tickach na regionie właściwym dla encji. */
-    public static void runForEntityLater(Plugin plugin, Entity entity, Runnable task, long delayTicks) {
-        entity.getScheduler().runDelayed(plugin, scheduled -> task.run(), null, Math.max(1, delayTicks));
+    /** Czy bieżący wątek może dotykać encji (na Paperze: wątek główny, na Folii: region encji). */
+    public static boolean isOwned(Entity entity) {
+        return Bukkit.isOwnedByCurrentRegion(entity);
+    }
+
+    /**
+     * Uruchamia zadanie po {@code delayTicks} tickach na regionie właściwym dla encji.
+     * Jeśli encja zniknie wcześniej (np. gracz wyjdzie), zamiast zadania wykonuje się {@code retired}.
+     */
+    public static void runForEntityLater(Plugin plugin, Entity entity, Runnable task, Runnable retired, long delayTicks) {
+        ScheduledTask scheduledTask = entity.getScheduler()
+                .runDelayed(plugin, scheduled -> task.run(), retired, Math.max(1, delayTicks));
+        // null = encja już nie istnieje, wtedy scheduler nie woła retired
+        if (scheduledTask == null) retired.run();
     }
 
     /**

@@ -84,10 +84,14 @@ public class MessageStack {
         entities.clear();
         displayedMessages.clear();
 
+        removeEntities(entitiesToRemove);
+    }
+
+    /** Usuwa encje na ich własnych regionach, więc można ją wołać z dowolnego wątku. */
+    private void removeEntities(List<Entity> entitiesToRemove) {
         for (Entity entity : entitiesToRemove) {
             unregisterTimer(entity);
             repository.untrack(entity);
-
             try {
                 if (Scheduler.isFolia()) {
                     Scheduler.runForEntity(plugin, entity, entity::remove);
@@ -96,6 +100,19 @@ public class MessageStack {
                 }
             } catch (Exception ignored) {}
         }
+    }
+
+    /**
+     * Czy wszystkie dymki są w regionie gracza i nadal siedzą na jego głowie.
+     * Wsadzenie na gracza encji z innego regionu wyłącza cały serwer na Folii
+     * ("Cannot move entity off-main"), dlatego sprawdzamy to przed każdym addPassenger.
+     */
+    private boolean isStackOnPlayer() {
+        if (entities.isEmpty()) return true;
+        for (Entity entity : entities) {
+            if (!Scheduler.isOwned(entity) || !entity.isValid()) return false;
+        }
+        return player.equals(entities.get(0).getVehicle());
     }
 
     /**
@@ -118,6 +135,10 @@ public class MessageStack {
                 if (!bypassPlayerChecks && shouldSkipPlayerMessage()) return;
 
                 scaffoldExistingStackEntities();
+
+                // Teleport (np. /home z Essentials) zrzuca dymki z gracza i zostawia je w starym miejscu.
+                // Nie wolno dokładać do nich nowych - gracz może być już w innym regionie.
+                if (!isStackOnPlayer()) deleteAllRelatedEntities();
 
                 // Usuń najstarsze wiadomości jeśli przekroczono limit
                 while (displayedMessages.size() >= MAX_MESSAGES_PER_PLAYER) {
@@ -169,8 +190,10 @@ public class MessageStack {
                 entities.addAll(newEntities);
                 for (Entity newEntity : newEntities) repository.track(newEntity);
 
-                Scheduler.runForEntityLater(plugin, newEntities.get(0),
+                // Zadanie na graczu, nie na dymku: listy i pasażerów wolno ruszać tylko z regionu gracza
+                Scheduler.runForEntityLater(plugin, player,
                         () -> removeDisplayedMessage(newDisplayedMessage),
+                        () -> removeEntities(newEntities),
                         Math.round(secondsToExist * 20) + 2);
         });
     }
@@ -189,6 +212,13 @@ public class MessageStack {
 
     private void removeDisplayedMessage(DisplayedMessage displayedMessage) {
         if (!displayedMessages.contains(displayedMessage)) return;
+
+        // Dymki zostały w starym miejscu po teleporcie - usuwamy wszystkie, zamiast przepinać je na gracza
+        if (!isStackOnPlayer()) {
+            deleteAllRelatedEntities();
+            return;
+        }
+
         var currentDisplayedMessageIndex = displayedMessages.indexOf(displayedMessage);
 
         // Remove all entities in the displayed message
